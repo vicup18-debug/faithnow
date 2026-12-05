@@ -89,7 +89,7 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
         <div class="absolute top-0 left-0 md:left-10 w-24 h-24 md:w-32 md:h-32 bg-[#FCD34D] rounded-full mix-blend-multiply opacity-90 animate-blob animation-delay-2000"></div>
         <div class="absolute bottom-4 right-4 md:bottom-10 md:right-10 w-20 h-20 md:w-24 md:h-24 bg-pink-300 rounded-[2rem] mix-blend-multiply opacity-90 animate-blob animation-delay-4000"></div>
         <div class="relative w-[85%] max-w-[380px] h-[350px] md:h-[480px] overflow-hidden rounded-[2.5rem] md:rounded-[3rem] shadow-2xl border-4 border-white transform -rotate-2 hover:rotate-0 transition duration-500">
-          <img src="https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?q=80&w=2069&auto=format&fit=crop" alt="Happy Believer" class="w-full h-full object-cover" />
+          <img src="/hero.jpeg" alt="Happy Believer" class="w-full h-full object-cover" />
         </div>
       </div>
     </div>

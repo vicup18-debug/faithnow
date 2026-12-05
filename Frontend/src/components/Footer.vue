@@ -7,7 +7,7 @@
   </footer>
 </template>
 
-<script setup>
+<script setup lang="ts">
 // Footer script
 </script>
 

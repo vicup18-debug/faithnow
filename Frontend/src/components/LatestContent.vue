@@ -8,7 +8,7 @@ const items = [
   {
     title: 'The Sound of Grace',
     category: 'Sunday Service',
-    image: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=2070&auto=format&fit=crop',
+    image: '/sound-of-grace.jpeg',
     date: 'Oct 24, 2025',
     tag: 'Trending'
   },

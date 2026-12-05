@@ -1,120 +1,155 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import HeroSection from './components/herosection.vue'
-import ImpactSection from './components/ImpactSection.vue'
-import LatestContent from './components/LatestContent.vue'
+import { computed, ref, watch } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AuthModal from './components/AuthModal.vue'
-import UserDashboard from './components/UserDashboard.vue'
 import VideoPlayer from './components/VideoPlayer.vue'
-import AdminDashboard from './components/AdminDashboard.vue'
+import SiteFooter from './components/Footer.vue'
+import { useAuth } from './composables/useAuth'
+import { useUi } from './composables/useUi'
 
-// Pages
-import SermonsPage from './components/SermonsPage.vue'
-import VisitPage from './components/VisitPage.vue'
-import EventsPage from './components/EventsPage.vue'
-import CourseLevel from './components/CourseLevel.vue'
+const route = useRoute()
+const router = useRouter()
+const {
+  isAuthOpen,
+  isVideoOpen,
+  currentVideoUrl,
+  openAuth,
+  closeAuth,
+  closePlayer,
+  takeLoginRedirect,
+} = useUi()
+const { user, isLoggedIn, setSession, clearSession } = useAuth()
 
-// State
-const currentView = ref('home'); 
-const isAuthOpen = ref(false);
-const isVideoOpen = ref(false);
-const currentVideoUrl = ref('');
-// 👇 NEW: Track which course is active
-const currentCourseId = ref(1); 
+const navLinks = [
+  { label: 'Home', to: { name: 'home' } },
+  { label: 'Library', to: { name: 'sermons' } },
+  { label: 'Academy', to: { name: 'academy' } },
+  { label: 'Events', to: { name: 'events' } },
+]
 
-// Actions
-const handleLoginSuccess = () => {
-  isAuthOpen.value = false;
-  currentView.value = 'dashboard';
-  window.scrollTo(0,0);
+// The home page's hero has its own header, so the shared nav starts on inner pages.
+const showNav = computed(() => route.name !== 'home')
+const initial = computed(() => (user.value?.name ?? '').charAt(0).toUpperCase())
+
+const menuOpen = ref(false)
+watch(() => route.fullPath, () => {
+  menuOpen.value = false
+})
+
+function handleLoginSuccess() {
+  // Placeholder until there is a backend: replace with the user the server returns.
+  setSession({ name: 'Member', role: 'user' })
+  const target = takeLoginRedirect()
+  closeAuth()
+  router.push(target ?? { name: 'dashboard' })
 }
 
-const navigateTo = (page: string) => {
-  currentView.value = page;
-  window.scrollTo(0,0);
+function signIn() {
+  menuOpen.value = false
+  openAuth()
 }
 
-// 👇 UPDATED: Handle opening a specific course
-const handleOpenCourse = (id: number) => {
-  currentCourseId.value = id;
-  currentView.value = 'course';
-  window.scrollTo(0,0);
-}
-
-const openPlayer = (url?: string) => {
-  if (url) {
-    currentVideoUrl.value = url;
-  } else {
-    currentVideoUrl.value = 'https://www.youtube.com/embed/b44NjrilgQ8'; 
+function signOut() {
+  clearSession()
+  menuOpen.value = false
+  if (route.meta.requiresAuth || route.meta.requiresAdmin) {
+    router.push({ name: 'home' })
   }
-  isVideoOpen.value = true;
 }
 </script>
 
 <template>
   <div class="w-full overflow-x-hidden relative">
-    
-    <VideoPlayer v-if="isVideoOpen" :url="currentVideoUrl" @close="isVideoOpen = false" />
-    <AuthModal v-if="isAuthOpen" @close="isAuthOpen = false" @login-success="handleLoginSuccess" />
+    <VideoPlayer v-if="isVideoOpen" :url="currentVideoUrl" @close="closePlayer" />
+    <AuthModal v-if="isAuthOpen" @close="closeAuth" @login-success="handleLoginSuccess" />
 
-    <nav v-if="currentView !== 'home'" class="relative z-50 flex items-center justify-between px-6 py-6 max-w-7xl mx-auto w-full bg-white">
-      <div class="flex items-center gap-2 cursor-pointer" @click="navigateTo('home')">
-        <div class="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold">F</div>
-        <span class="text-xl font-bold tracking-tight">Faith<span class="text-purple-600">Now</span></span>
+    <nav v-if="showNav" class="relative z-50 bg-white" aria-label="Main">
+      <div class="flex items-center justify-between px-6 py-6 max-w-7xl mx-auto w-full">
+        <RouterLink :to="{ name: 'home' }" class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold">F</div>
+          <span class="text-xl font-bold tracking-tight">Faith<span class="text-purple-600">Now</span></span>
+        </RouterLink>
+
+        <div class="hidden md:flex items-center space-x-8 font-medium text-sm">
+          <RouterLink
+            v-for="link in navLinks"
+            :key="link.label"
+            :to="link.to"
+            class="hover:text-purple-600 transition"
+            active-class="text-purple-600"
+          >
+            {{ link.label }}
+          </RouterLink>
+        </div>
+
+        <div class="hidden md:flex items-center space-x-4">
+          <template v-if="isLoggedIn">
+            <RouterLink
+              :to="{ name: 'dashboard' }"
+              aria-label="Open your dashboard"
+              class="w-8 h-8 rounded-full bg-purple-100 text-purple-700 border border-purple-200 flex items-center justify-center text-sm font-bold hover:ring-2 ring-purple-500 transition"
+            >
+              {{ initial }}
+            </RouterLink>
+            <button type="button" class="text-sm font-medium hover:text-purple-600 transition" @click="signOut">
+              Sign out
+            </button>
+          </template>
+          <button
+            v-else
+            type="button"
+            class="text-sm font-medium px-4 py-2 rounded-full bg-purple-600 text-white hover:bg-purple-700 transition"
+            @click="openAuth()"
+          >
+            Sign in
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="md:hidden p-2 -mr-2 rounded-md hover:bg-gray-100 transition"
+          aria-label="Toggle menu"
+          aria-controls="mobile-menu"
+          :aria-expanded="menuOpen"
+          @click="menuOpen = !menuOpen"
+        >
+          <svg v-if="!menuOpen" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <svg v-else class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </div>
-      <div class="hidden md:flex items-center space-x-8 font-medium text-sm">
-        <button @click="navigateTo('sermons')" class="hover:text-purple-600 transition">Library</button>
-        <button @click="navigateTo('home')" class="hover:text-purple-600 transition">About</button>
-        <button @click="navigateTo('visit')" class="hover:text-purple-600 transition">Academy</button>
-        <button @click="navigateTo('events')" class="hover:text-purple-600 transition">Events</button>
-      </div>
-      <div class="hidden md:flex items-center space-x-4">
-        <div @click="isAuthOpen = true" class="w-8 h-8 rounded-full bg-orange-100 overflow-hidden border border-orange-200 cursor-pointer hover:ring-2 ring-purple-500 transition">
-          <img src="/Victor.jpg" alt="User" class="object-cover object-top h-full w-full" />
+
+      <div v-if="menuOpen" id="mobile-menu" class="md:hidden border-t border-gray-100 px-6 pb-4">
+        <RouterLink
+          v-for="link in navLinks"
+          :key="link.label"
+          :to="link.to"
+          class="block py-3 font-medium"
+          active-class="text-purple-600"
+        >
+          {{ link.label }}
+        </RouterLink>
+        <div class="pt-3 mt-1 border-t border-gray-100">
+          <template v-if="isLoggedIn">
+            <RouterLink :to="{ name: 'dashboard' }" class="block py-3 font-medium">Dashboard</RouterLink>
+            <button type="button" class="block py-3 font-medium text-left w-full" @click="signOut">Sign out</button>
+          </template>
+          <button
+            v-else
+            type="button"
+            class="w-full py-3 rounded-full bg-purple-600 text-white font-medium"
+            @click="signIn"
+          >
+            Sign in
+          </button>
         </div>
       </div>
     </nav>
 
-    <div v-if="currentView === 'home'">
-      <HeroSection 
-        @open-logic="isAuthOpen = true" 
-        @nav-sermons="navigateTo('sermons')"
-        @nav-visit="navigateTo('visit')"
-        @nav-events="navigateTo('events')" 
-        @nav-admin="navigateTo('admin')"
-      />
-
-      <ImpactSection />
-      <LatestContent />
-    </div>
-
-    <div v-else-if="currentView === 'dashboard'">
-       <UserDashboard @play-video="openPlayer" />
-    </div>
-
-    <div v-else-if="currentView === 'sermons'">
-      <SermonsPage />
-    </div>
-
-    <div v-else-if="currentView === 'visit'">
-      <VisitPage @open-course="handleOpenCourse" />
-    </div>
-
-    <div v-else-if="currentView === 'events'">
-      <EventsPage />
-    </div>
-
-    <div v-else-if="currentView === 'course'">
-      <CourseLevel 
-        :course-id="currentCourseId"
-        @back="navigateTo('visit')" 
-        @play-lesson="openPlayer" 
-      />
-    </div>
-
-    <div v-else-if="currentView === 'admin'">
-      <AdminDashboard @close="currentView = 'home'" />
-    </div>
-
+    <RouterView />
+    <SiteFooter />
   </div>
 </template>

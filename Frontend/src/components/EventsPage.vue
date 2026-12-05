@@ -16,7 +16,7 @@ const events = [
     date: "NOV 12", 
     time: "12:00 PM GMT+1", 
     location: "FaithNow HQ",
-    image: "/happy-people.jpg", // Using your local image
+    image: "/Happy-people.jpeg", // Using your local image
     color: "bg-yellow-100 text-yellow-800",
     status: "Upcoming"
   },

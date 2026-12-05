@@ -9,7 +9,7 @@ const sermons = [
   { title: "The Power of Silence", date: "Oct 24", author: "Pastor Victor", img: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?q=80&w=2070&auto=format&fit=crop" },
   { title: "Walking on Water", date: "Oct 17", author: "Pastor Sarah", img: "https://images.unsplash.com/photo-1519817650390-64a93db51149?q=80&w=2069&auto=format&fit=crop" },
   { title: "Kingdom Finance", date: "Oct 10", author: "Pastor Victor", img: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?q=80&w=2070&auto=format&fit=crop" },
-  { title: "Family Matters", date: "Oct 03", author: "Pastor John", img: "/happy-people.jpg" }, // Using your local image
+  { title: "Family Matters", date: "Oct 03", author: "Pastor John", img: "/Happy-people.jpeg" }, // Using your local image
   { title: "Night of Bliss", date: "Sep 29", author: "Worship Team", img: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?q=80&w=2070&auto=format&fit=crop" },
   { title: "Foundations", date: "Sep 22", author: "Pastor Victor", img: "https://images.unsplash.com/photo-1490730141103-6cac27aaab94?q=80&w=2070&auto=format&fit=crop" },
 ];
