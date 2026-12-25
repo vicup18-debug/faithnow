@@ -1,115 +1,91 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { supabase } from '../lib/supabase';
 
 const props = defineProps<{
+  courseId: number
   title: string
 }>();
 
-const emit = defineEmits(['close', 'pass', 'fail']);
+const emit = defineEmits<{ close: []; done: [score: number] }>();
 
-// --- CONFIGURATION ---
 const TOTAL_TIME_MINUTES = 60;
-const PASS_SCORE = 70; // Percent
-const TOTAL_QUESTIONS = 30;
+const PASS_SCORE = 70; // Percent. The database decides the result; this is for display.
 
-// --- STATE ---
-const timeLeft = ref(TOTAL_TIME_MINUTES * 60); // Seconds
-const timerActive = ref(false);
-const timerInterval = ref<any>(null);
+interface Question { id: number; question: string; options: string[] }
+
+const state = ref<'loading' | 'empty' | 'load-error' | 'taking' | 'submitting' | 'done'>('loading');
+const submitError = ref(false);
+const questions = ref<Question[]>([]);
 const currentQuestionIndex = ref(0);
-const answers = ref<Record<number, number>>({}); // { questionIndex: optionIndex }
-const isSubmitted = ref(false);
+const answers = ref<Record<number, number>>({}); // { questionId: optionIndex }
 const score = ref(0);
 
-// --- MOCK QUESTIONS (Generating 30 generic questions for demo) ---
-const questions = computed(() => {
-  return Array.from({ length: TOTAL_QUESTIONS }, (_, i) => ({
-    id: i + 1,
-    text: `Question ${i + 1}: This is a sample theological question testing your understanding of the ${props.title} module. What is the correct biblical stance?`,
-    options: [
-      "This is the first possible answer.",
-      "This is the second option which is likely correct.",
-      "This is a third distractor option.",
-      "This is the fourth option."
-    ],
-    correct: 1 // For demo, option 2 is always correct
-  }));
-});
-
-// Safe access for current question to avoid "Object is possibly 'undefined'"
 const currentQuestion = computed(() => questions.value[currentQuestionIndex.value]);
+const isLast = computed(() => currentQuestionIndex.value === questions.value.length - 1);
 
-// --- TIMER LOGIC ---
+// --- TIMER ---
+// Compare with a fixed end time: browsers slow intervals down in background tabs.
+const timeLeft = ref(TOTAL_TIME_MINUTES * 60);
+let endsAt = 0;
+let timer: ReturnType<typeof setInterval> | undefined;
+
 const formattedTime = computed(() => {
   const m = Math.floor(timeLeft.value / 60);
   const s = timeLeft.value % 60;
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 });
-
+const stopTimer = () => clearInterval(timer);
 const startTimer = () => {
-  timerActive.value = true;
-  timerInterval.value = setInterval(() => {
-    if (timeLeft.value > 0) {
-      timeLeft.value--;
-    } else {
-      submitExam(); // Auto-submit when time runs out
-    }
+  endsAt = Date.now() + TOTAL_TIME_MINUTES * 60_000;
+  timer = setInterval(() => {
+    timeLeft.value = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+    if (timeLeft.value === 0) submitExam();
   }, 1000);
 };
 
-const stopTimer = () => {
-  clearInterval(timerInterval.value);
-  timerActive.value = false;
-};
-
-// --- EXAM LOGIC ---
-const selectOption = (qIndex: number, oIndex: number) => {
-  if (isSubmitted.value) return;
-  answers.value[qIndex] = oIndex;
-};
-
-const nextQuestion = () => {
-  if (currentQuestionIndex.value < TOTAL_QUESTIONS - 1) {
-    currentQuestionIndex.value++;
-  }
-};
-
-const prevQuestion = () => {
-  if (currentQuestionIndex.value > 0) {
-    currentQuestionIndex.value--;
-  }
-};
-
-const submitExam = () => {
-  stopTimer();
-  isSubmitted.value = true;
-  
-  // Calculate Score
-  let correctCount = 0;
-  questions.value.forEach((q, index) => {
-    if (answers.value[index] === q.correct) correctCount++;
-  });
-  
-  const percentage = Math.round((correctCount / TOTAL_QUESTIONS) * 100);
-  score.value = percentage;
-};
-
-const finish = () => {
-  if (score.value >= PASS_SCORE) {
-    emit('pass', score.value);
+// --- EXAM ---
+const loadExam = async () => {
+  state.value = 'loading';
+  const { data, error } = await supabase.rpc('get_exam', { p_course: props.courseId });
+  if (error) {
+    state.value = 'load-error';
+  } else if (!data.length) {
+    state.value = 'empty';
   } else {
-    emit('fail', score.value);
+    questions.value = data;
+    state.value = 'taking';
+    startTimer();
   }
 };
 
-// Start timer on mount
-onMounted(() => {
-  startTimer();
-});
+const selectOption = (option: number) => {
+  if (state.value === 'taking' && currentQuestion.value) answers.value[currentQuestion.value.id] = option;
+};
 
-onUnmounted(() => {
+const submitExam = async () => {
+  if (state.value !== 'taking') return;
   stopTimer();
-});
+  submitError.value = false;
+  state.value = 'submitting';
+  const { data, error } = await supabase.rpc('submit_exam', { p_course: props.courseId, p_answers: answers.value });
+  if (error) {
+    // Keep the answers so nothing is lost.
+    submitError.value = true;
+    state.value = 'taking';
+    return;
+  }
+  score.value = (data as { score: number }).score;
+  state.value = 'done';
+};
+
+const confirmSubmit = () => {
+  const missing = questions.value.length - Object.keys(answers.value).length;
+  if (missing === 0 || confirm(`You have ${missing} unanswered question${missing === 1 ? '' : 's'}. Submit anyway?`)) submitExam();
+};
+
+onMounted(loadExam);
+onUnmounted(stopTimer);
 </script>
 
 <template>
@@ -122,19 +98,31 @@ onUnmounted(() => {
       </div>
       
       <div class="flex items-center gap-6">
-        <div class="flex flex-col items-end">
+        <div v-if="state === 'taking' || state === 'submitting'" class="flex flex-col items-end">
           <span class="text-xs font-bold text-gray-400 uppercase">Time Remaining</span>
           <span class="text-3xl font-black font-mono" :class="timeLeft < 300 ? 'text-red-600 animate-pulse' : 'text-gray-900'">
             {{ formattedTime }}
           </span>
         </div>
-        <button v-if="!isSubmitted" @click="submitExam" class="bg-black text-white px-6 py-2 rounded-lg font-bold hover:bg-red-600 transition">
+        <button v-if="state === 'taking'" @click="confirmSubmit" class="bg-black text-white px-6 py-2 rounded-lg font-bold hover:bg-red-600 transition">
           Submit Now
         </button>
       </div>
     </div>
 
-    <div class="flex-1 overflow-hidden flex">
+    <div v-if="state === 'loading' || state === 'empty' || state === 'load-error'" class="flex-1 flex flex-col items-center justify-center text-center p-6">
+      <p v-if="state === 'loading'" class="text-gray-500 font-medium">Loading your assessment...</p>
+      <template v-else>
+        <h2 class="text-3xl font-black mb-2">{{ state === 'empty' ? 'This assessment is not ready yet' : "We couldn't load this assessment" }}</h2>
+        <p class="text-gray-500 mb-8 max-w-md">{{ state === 'empty' ? 'We are still preparing the questions. Please check back soon.' : 'Check your connection and try again.' }}</p>
+        <div class="flex gap-4">
+          <button v-if="state === 'load-error'" @click="loadExam" class="bg-black text-white px-8 py-3 rounded-lg font-bold">Try again</button>
+          <button @click="$emit('close')" class="border border-gray-300 px-8 py-3 rounded-lg font-bold">Back to lessons</button>
+        </div>
+      </template>
+    </div>
+
+    <div v-else class="flex-1 overflow-hidden flex">
       
       <div class="w-20 md:w-64 bg-gray-100 overflow-y-auto p-4 border-r border-gray-200 hidden md:block">
         <h3 class="font-bold text-gray-400 text-xs uppercase mb-4">Questions</h3>
@@ -146,7 +134,7 @@ onUnmounted(() => {
             class="w-10 h-10 rounded-lg text-sm font-bold flex items-center justify-center transition"
             :class="[
               currentQuestionIndex === idx ? 'bg-black text-white ring-2 ring-offset-2 ring-black' : 
-              answers[idx] !== undefined ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-200'
+              answers[q.id] !== undefined ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-200'
             ]"
           >
             {{ idx + 1 }}
@@ -156,7 +144,7 @@ onUnmounted(() => {
 
       <div class="flex-1 overflow-y-auto p-6 md:p-12 relative">
         
-        <div v-if="isSubmitted" class="absolute inset-0 z-50 bg-white flex flex-col items-center justify-center animate-fade-in">
+        <div v-if="state === 'done'" class="absolute inset-0 z-50 bg-white flex flex-col items-center justify-center animate-fade-in">
            <div class="text-center max-w-lg">
              <div class="text-8xl mb-4">{{ score >= PASS_SCORE ? '🎉' : '😔' }}</div>
              <h2 class="text-4xl font-black mb-2">
@@ -166,49 +154,52 @@ onUnmounted(() => {
                You scored <span class="text-black font-black">{{ score }}%</span>. 
                {{ score >= PASS_SCORE ? 'You have unlocked the next class.' : 'You need 70% to proceed. Please review the materials.' }}
              </p>
-             <button @click="finish" class="bg-black text-white px-10 py-4 rounded-xl font-bold text-lg hover:scale-105 transition">
-               {{ score >= PASS_SCORE ? 'Continue Journey' : 'Try Again Later' }}
+             <button @click="$emit('done', score)" class="bg-black text-white px-10 py-4 rounded-xl font-bold text-lg hover:scale-105 transition">
+               {{ score >= PASS_SCORE ? 'Continue Journey' : 'Back to Lessons' }}
              </button>
            </div>
         </div>
 
         <div v-else class="max-w-3xl mx-auto">
+          <p v-if="submitError" role="alert" class="bg-red-50 text-red-700 p-4 rounded-2xl font-medium text-sm mb-6">
+            We couldn't submit your exam. Your answers are still here, so check your connection and submit again.
+          </p>
           <div class="mb-8">
-            <span class="text-gray-400 font-bold">Question {{ currentQuestionIndex + 1 }} of {{ TOTAL_QUESTIONS }}</span>
+            <span class="text-gray-400 font-bold">Question {{ currentQuestionIndex + 1 }} of {{ questions.length }}</span>
             <div class="h-2 w-full bg-gray-200 rounded-full mt-2">
-              <div class="h-full bg-black rounded-full transition-all duration-300" :style="`width: ${((currentQuestionIndex + 1) / TOTAL_QUESTIONS) * 100}%`"></div>
+              <div class="h-full bg-black rounded-full transition-all duration-300" :style="`width: ${((currentQuestionIndex + 1) / questions.length) * 100}%`"></div>
             </div>
           </div>
 
           <h2 class="text-2xl md:text-3xl font-bold mb-10 leading-snug">
-            {{ currentQuestion?.text }}
+            {{ currentQuestion?.question }}
           </h2>
 
           <div class="space-y-4">
             <button 
               v-for="(option, oIdx) in currentQuestion?.options" 
               :key="oIdx"
-              @click="selectOption(currentQuestionIndex, oIdx)"
+              @click="selectOption(oIdx)"
               class="w-full text-left p-6 rounded-2xl border-2 transition flex items-center gap-4 group"
-              :class="answers[currentQuestionIndex] === oIdx ? 'border-black bg-gray-50' : 'border-gray-100 hover:border-gray-300'"
+              :class="currentQuestion && answers[currentQuestion.id] === oIdx ? 'border-black bg-gray-50' : 'border-gray-100 hover:border-gray-300'"
             >
               <div class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0"
-                   :class="answers[currentQuestionIndex] === oIdx ? 'border-black' : 'border-gray-300'">
-                <div v-if="answers[currentQuestionIndex] === oIdx" class="w-3 h-3 bg-black rounded-full"></div>
+                   :class="currentQuestion && answers[currentQuestion.id] === oIdx ? 'border-black' : 'border-gray-300'">
+                <div v-if="currentQuestion && answers[currentQuestion.id] === oIdx" class="w-3 h-3 bg-black rounded-full"></div>
               </div>
               <span class="font-medium text-lg">{{ option }}</span>
             </button>
           </div>
 
           <div class="flex justify-between mt-12">
-            <button @click="prevQuestion" :disabled="currentQuestionIndex === 0" class="text-gray-400 font-bold hover:text-black disabled:opacity-30">
+            <button @click="currentQuestionIndex--" :disabled="currentQuestionIndex === 0" class="text-gray-400 font-bold hover:text-black disabled:opacity-30">
               ← Previous
             </button>
-            <button v-if="currentQuestionIndex < TOTAL_QUESTIONS - 1" @click="nextQuestion" class="bg-black text-white px-8 py-3 rounded-lg font-bold hover:bg-gray-800">
+            <button v-if="!isLast" @click="currentQuestionIndex++" class="bg-black text-white px-8 py-3 rounded-lg font-bold hover:bg-gray-800">
               Next Question
             </button>
-            <button v-else @click="submitExam" class="bg-red-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-red-700">
-              Submit Assessment
+            <button v-else @click="confirmSubmit" :disabled="state === 'submitting'" class="disabled:opacity-50 bg-red-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-red-700">
+              {{ state === 'submitting' ? 'Submitting...' : 'Submit Assessment' }}
             </button>
           </div>
 

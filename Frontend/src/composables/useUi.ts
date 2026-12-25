@@ -7,24 +7,24 @@ const DEFAULT_VIDEO_URL = 'https://www.youtube.com/embed/b44NjrilgQ8'
 const isAuthOpen = ref(false)
 const isVideoOpen = ref(false)
 const currentVideoUrl = ref('')
-let loginRedirect: string | null = null
+const loginRedirect = ref<string | null>(null)
 
 export function useUi() {
   /** Open the sign-in modal. Pass a path to return to after a successful login. */
   function openAuth(redirectTo?: string) {
-    loginRedirect = redirectTo ?? null
+    loginRedirect.value = redirectTo ?? null
     isAuthOpen.value = true
   }
 
   function closeAuth() {
     isAuthOpen.value = false
-    loginRedirect = null
+    loginRedirect.value = null
   }
 
   /** Read (and clear) the path saved by openAuth(). Call before closeAuth(). */
   function takeLoginRedirect() {
-    const target = loginRedirect
-    loginRedirect = null
+    const target = loginRedirect.value
+    loginRedirect.value = null
     return target
   }
 
@@ -41,6 +41,7 @@ export function useUi() {
     isAuthOpen,
     isVideoOpen,
     currentVideoUrl,
+    loginRedirect,
     openAuth,
     closeAuth,
     takeLoginRedirect,

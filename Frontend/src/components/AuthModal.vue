@@ -1,16 +1,87 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { supabase, SUPABASE_KEY, SUPABASE_URL } from '../lib/supabase';
 
-// Define the events this component can emit to the parent
-const emit = defineEmits(['close', 'login-success']); // <--- Add this
+const props = defineProps<{ returnTo?: string }>();
+const emit = defineEmits(['close', 'login-success']);
 
-// State to toggle between Login and Signup
-const isLogin = ref(true);
+const mode = ref<'login' | 'signup' | 'forgot'>('login');
+const isLogin = computed(() => mode.value !== 'signup');
 
-// Mock function for Google Login (We will connect this to Firebase/Supabase later)
-const handleGoogleLogin = () => {
-  console.log("Initiating Google Login...");
-  alert("This will connect to Google OAuth in the next step!");
+const fullName = ref('');
+const email = ref('');
+const password = ref('');
+const busy = ref(false);
+const errorText = ref('');
+const notice = ref('');
+
+const returnUrl = () => window.location.origin + (props.returnTo ?? '/dashboard');
+
+// The Google button appears by itself once Google is switched on in Supabase.
+const googleEnabled = ref(false);
+onMounted(async () => {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+    googleEnabled.value = (await res.json())?.external?.google === true;
+  } catch {
+    // Leave it hidden; email sign-in still works.
+  }
+});
+
+const setMode = (next: 'login' | 'signup' | 'forgot') => {
+  mode.value = next;
+  errorText.value = '';
+  notice.value = '';
+};
+
+const messages: Record<string, string> = {
+  invalid_credentials: 'That email and password do not match. Please try again.',
+  email_not_confirmed: 'Please confirm your email first. Check your inbox for the link we sent.',
+  user_already_exists: 'You already have an account with this email. Try logging in.',
+  weak_password: 'Please choose a stronger password with at least 8 characters.',
+  over_email_send_rate_limit: 'Too many emails have been sent just now. Please try again later.',
+  email_address_not_authorized: "We can't send email to this address yet. Please try again later.",
+};
+const explain = (error: { code?: string }) =>
+  messages[error.code ?? ''] ?? 'Something went wrong. Please check your connection and try again.';
+
+const handleGoogleLogin = async () => {
+  errorText.value = '';
+  const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: returnUrl() } });
+  if (error) errorText.value = explain(error);
+};
+
+const handleSubmit = async () => {
+  if (busy.value) return;
+  busy.value = true;
+  errorText.value = '';
+  notice.value = '';
+  try {
+    if (mode.value === 'login') {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.value, password: password.value });
+      if (error) errorText.value = explain(error);
+      else emit('login-success');
+    } else if (mode.value === 'signup') {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.value,
+        password: password.value,
+        options: { data: { full_name: fullName.value.trim() }, emailRedirectTo: returnUrl() },
+      });
+      if (error) errorText.value = explain(error);
+      else if (data.session) emit('login-success');
+      else notice.value = `Check ${email.value} for a link to confirm your account. Already registered? Log in instead.`;
+    } else {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.value, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) errorText.value = explain(error);
+      else notice.value = `If ${email.value} has an account, a link to reset the password is on its way.`;
+    }
+  } catch {
+    errorText.value = explain({});
+  } finally {
+    busy.value = false;
+  }
 };
 </script>
 
@@ -50,6 +121,8 @@ const handleGoogleLogin = () => {
         </div>
 
         <button 
+          v-if="googleEnabled && mode !== 'forgot'"
+          type="button"
           @click="handleGoogleLogin"
           class="w-full flex items-center justify-center gap-3 bg-white border-2 border-gray-100 hover:border-gray-300 hover:bg-gray-50 text-gray-700 font-bold py-3.5 rounded-xl transition-all duration-200 group"
         >
@@ -62,36 +135,40 @@ const handleGoogleLogin = () => {
           <span>Continue with Google</span>
         </button>
 
-        <div class="relative my-8 text-center">
+        <div v-if="googleEnabled && mode !== 'forgot'" class="relative my-8 text-center">
           <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-gray-200"></div></div>
           <span class="relative bg-white px-4 text-xs font-bold text-gray-400 uppercase tracking-widest">Or with email</span>
         </div>
 
-        <form @submit.prevent="$emit('login-success')" class="space-y-5">
+        <form @submit.prevent="handleSubmit" class="space-y-5">
+          <p v-if="errorText" role="alert" class="bg-red-50 text-red-700 p-4 rounded-xl text-sm font-medium">{{ errorText }}</p>
+          <p v-if="notice" role="status" class="bg-green-50 text-green-800 p-4 rounded-xl text-sm font-medium">{{ notice }}</p>
           <div v-if="!isLogin" class="animate-fade-in">
-            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Full Name</label>
-            <input type="text" placeholder="John Doe" class="w-full bg-gray-50 border border-gray-200 focus:bg-white focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl px-4 py-3 outline-none transition font-medium" />
+            <label class="block text-xs font-bold text-gray-700 uppercase mb-1" for="auth-name">Full Name</label>
+            <input id="auth-name" v-model="fullName" required autocomplete="name" maxlength="100" type="text" placeholder="John Doe" class="w-full bg-gray-50 border border-gray-200 focus:bg-white focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl px-4 py-3 outline-none transition font-medium" />
           </div>
 
           <div>
-            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Email Address</label>
-            <input type="email" placeholder="you@example.com" class="w-full bg-gray-50 border border-gray-200 focus:bg-white focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl px-4 py-3 outline-none transition font-medium" />
+            <label class="block text-xs font-bold text-gray-700 uppercase mb-1" for="auth-email">Email Address</label>
+            <input id="auth-email" v-model="email" required autocomplete="email" type="email" placeholder="you@example.com" class="w-full bg-gray-50 border border-gray-200 focus:bg-white focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl px-4 py-3 outline-none transition font-medium" />
           </div>
 
-          <div>
-            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Password</label>
-            <input type="password" placeholder="••••••••" class="w-full bg-gray-50 border border-gray-200 focus:bg-white focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl px-4 py-3 outline-none transition font-medium" />
+          <div v-if="mode !== 'forgot'">
+            <label class="block text-xs font-bold text-gray-700 uppercase mb-1" for="auth-password">Password</label>
+            <input id="auth-password" v-model="password" required :minlength="mode === 'signup' ? 8 : undefined" :autocomplete="mode === 'signup' ? 'new-password' : 'current-password'" type="password" placeholder="••••••••" class="w-full bg-gray-50 border border-gray-200 focus:bg-white focus:border-purple-500 focus:ring-4 focus:ring-purple-100 rounded-xl px-4 py-3 outline-none transition font-medium" />
           </div>
 
-          <button class="w-full bg-black hover:bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg transform active:scale-95 transition-all">
-            {{ isLogin ? 'Sign In Account' : 'Create Free Account' }}
+          <button v-if="mode === 'login'" type="button" @click="setMode('forgot')" class="text-sm text-purple-600 font-bold hover:underline">Forgot your password?</button>
+
+          <button :disabled="busy" class="disabled:opacity-50 w-full bg-black hover:bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg transform active:scale-95 transition-all">
+            {{ busy ? 'Please wait...' : mode === 'forgot' ? 'Email me a reset link' : isLogin ? 'Sign In' : 'Create Free Account' }}
           </button>
         </form>
 
         <p class="text-center mt-8 text-gray-500 text-sm">
-          {{ isLogin ? "Don't have an account?" : "Already a member?" }}
-          <button @click="isLogin = !isLogin" class="text-purple-600 font-bold hover:underline ml-1">
-            {{ isLogin ? 'Sign up' : 'Log in' }}
+          {{ mode === 'login' ? "Don't have an account?" : "Already a member?" }}
+          <button type="button" @click="setMode(mode === 'login' ? 'signup' : 'login')" class="text-purple-600 font-bold hover:underline ml-1">
+            {{ mode === 'login' ? 'Sign up' : 'Log in' }}
           </button>
         </p>
 

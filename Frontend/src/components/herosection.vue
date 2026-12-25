@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useAuth } from '../composables/useAuth';
 
-const { isAdmin } = useAuth();
+const { isAdmin, isLoggedIn, user } = useAuth();
 
 const isMobileMenuOpen = ref(false);
 
@@ -37,9 +37,9 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
         </button>
         
         <button class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition">🔍</button>
-        <div @click="$emit('open-login')" class="w-8 h-8 rounded-full bg-orange-100 overflow-hidden border border-orange-200 cursor-pointer hover:ring-2 ring-purple-500 transition shadow-sm">
-          <img src="/Victor.jpg" alt="User" class="object-cover object-top h-full w-full" />
-        </div>
+        <button type="button" @click="$emit('open-login')" class="text-sm font-medium px-4 py-2 rounded-full bg-purple-600 text-white hover:bg-purple-700 transition">
+          {{ isLoggedIn ? user?.name : 'Sign in' }}
+        </button>
       </div>
       
       <button @click="isMobileMenuOpen = true" class="md:hidden text-2xl p-2">☰</button>
@@ -58,7 +58,7 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
             <button @click="navigateAndClose('nav-events')" class="text-left text-2xl font-black tracking-tight hover:text-purple-600 transition">Events</button>
           </div>
           <div class="mb-10">
-             <button @click="navigateAndClose('open-login')" class="w-full py-4 bg-purple-600 text-white font-bold rounded-xl shadow-lg shadow-purple-200 active:scale-95 transition">Sign In</button>
+             <button @click="navigateAndClose('open-login')" class="w-full py-4 bg-purple-600 text-white font-bold rounded-xl shadow-lg shadow-purple-200 active:scale-95 transition">{{ isLoggedIn ? 'My Dashboard' : 'Sign In' }}</button>
           </div>
         </div>
       </div>
@@ -143,7 +143,7 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
 
     <div class="bg-black text-white py-12 px-6 text-center">
       <h2 class="text-2xl font-black mb-4">Ready to go deeper?</h2>
-      <button @click="$emit('open-login')" class="bg-white text-black px-8 py-3 rounded-full font-bold hover:bg-gray-200 transition">Create Free Account</button>
+      <button @click="$emit('open-login')" class="bg-white text-black px-8 py-3 rounded-full font-bold hover:bg-gray-200 transition">{{ isLoggedIn ? 'Go to My Dashboard' : 'Create Free Account' }}</button>
     </div>
 
   </div>

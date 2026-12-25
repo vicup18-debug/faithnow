@@ -1,50 +1,47 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { RouterLink } from 'vue-router';
+import { courses } from '../data/courses';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../composables/useAuth';
+import { useProgress } from '../composables/useProgress';
 
-// Define the event to tell App.vue to play the video
-const emit = defineEmits(['play-video']);
+const { user } = useAuth();
+const { completedLessons, passedCourses, loading, loadError, isCourseUnlocked, isLessonDone, reload } = useProgress();
 
-// --- PRAYER MODAL LOGIC ---
+const hour = new Date().getHours();
+const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+
+const openCourses = computed(() =>
+  Object.values(courses).filter((c) => isCourseUnlocked(c.id)).map((c) => ({
+    ...c,
+    done: c.modules.filter((m) => isLessonDone(c.id, m.id)).length,
+    passed: passedCourses.value.has(c.id),
+  }))
+);
+
+// --- PRAYER REQUEST ---
 const isPrayerModalOpen = ref(false);
 const prayerText = ref('');
-const submitStatus = ref<'idle' | 'sending' | 'success'>('idle');
+const submitStatus = ref<'idle' | 'sending' | 'success' | 'error'>('idle');
 
-const handlePrayerSubmit = () => {
-  if (!prayerText.value) return;
+const openPrayer = () => {
+  submitStatus.value = 'idle';
+  isPrayerModalOpen.value = true;
+};
 
-  // 1. Set status to sending
+const handlePrayerSubmit = async () => {
+  const message = prayerText.value.trim();
+  if (!message || submitStatus.value === 'sending') return;
   submitStatus.value = 'sending';
-
-  // 2. Simulate API call
-  setTimeout(() => {
-    submitStatus.value = 'success';
-    prayerText.value = ''; 
-
-    // 3. Close modal after showing success message
-    setTimeout(() => {
-      isPrayerModalOpen.value = false;
-      submitStatus.value = 'idle'; 
-    }, 2000);
-  }, 1500);
+  const { error } = await supabase.from('prayer_requests').insert({ message });
+  if (error) {
+    submitStatus.value = 'error'; // Keep the text so it can be sent again.
+    return;
+  }
+  submitStatus.value = 'success';
+  prayerText.value = '';
 };
-
-// --- USER DATA ---
-const user = {
-  name: "Victor", // Updated Name
-  avatar: "/Victor.jpg", // Updated Image (Must be in your 'public' folder)
-  streak: 12, // bumped up the streak for Victor!
-};
-
-const myList = [
-  { title: "The Power of Silence", author: "Pastor John", progress: 75, img: "https://images.unsplash.com/photo-1455849318743-b2233052fcff?q=80&w=2069&auto=format&fit=crop" },
-  { title: "Walking on Water", author: "Pastor Sarah", progress: 30, img: "https://images.unsplash.com/photo-1519817650390-64a93db51149?q=80&w=2069&auto=format&fit=crop" },
-];
-
-const recommended = [
-  { title: "Kingdom Finance", date: "New Series", color: "bg-yellow-100 text-yellow-800" },
-  { title: "Relationship Goals", date: "Trending", color: "bg-purple-100 text-purple-800" },
-  { title: "Healing School", date: "Live Now", color: "bg-red-100 text-red-800" },
-];
 </script>
 
 <template>
@@ -57,11 +54,11 @@ const recommended = [
         
         <div class="flex items-center gap-6">
           <div class="w-24 h-24 rounded-full bg-white p-1 shadow-lg shrink-0">
-            <img :src="user.avatar" alt="User" class="w-full h-full rounded-full bg-gray-200 object-cover object-top" />
+            <div class="w-full h-full rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-4xl font-black">{{ user?.name.charAt(0).toUpperCase() }}</div>
           </div>
           <div>
             <h1 class="text-3xl md:text-4xl font-black tracking-tight text-gray-900">
-              Good Morning, <span class="text-purple-600">{{ user.name }}</span>
+              {{ greeting }}, <span class="text-purple-600">{{ user?.name }}</span>
             </h1>
             <p class="text-gray-500 font-medium">Ready to grow your faith today?</p>
           </div>
@@ -69,13 +66,13 @@ const recommended = [
 
         <div class="bg-white px-8 py-4 rounded-2xl shadow-sm flex items-center gap-4 border border-gray-100">
           <div class="text-center">
-            <div class="text-3xl font-black text-orange-500">🔥 {{ user.streak }}</div>
-            <div class="text-xs font-bold uppercase text-gray-400 tracking-wider">Day Streak</div>
+            <div class="text-3xl font-black text-orange-500">{{ completedLessons.size }}</div>
+            <div class="text-xs font-bold uppercase text-gray-400 tracking-wider">Lessons Done</div>
           </div>
           <div class="h-10 w-px bg-gray-200"></div>
           <div class="text-center">
-            <div class="text-3xl font-black text-blue-500">289</div>
-            <div class="text-xs font-bold uppercase text-gray-400 tracking-wider">Sermons</div>
+            <div class="text-3xl font-black text-blue-500">{{ passedCourses.size }}/5</div>
+            <div class="text-xs font-bold uppercase text-gray-400 tracking-wider">Levels Passed</div>
           </div>
         </div>
 
@@ -86,47 +83,33 @@ const recommended = [
       
       <div class="lg:col-span-2 space-y-8">
         <h2 class="text-2xl font-black flex items-center gap-2">
-          <span>▶</span> Continue Watching
+          <span>▶</span> Continue Learning
         </h2>
 
-        <div v-for="(item, index) in myList" :key="index" class="group flex items-center gap-6 bg-white p-4 rounded-3xl border border-gray-100 hover:shadow-xl hover:border-purple-100 transition duration-300 cursor-pointer">
-          <div 
-            @click="$emit('play-video')" 
-            class="w-32 h-24 rounded-2xl overflow-hidden relative shadow-md cursor-pointer shrink-0"
-          >
-            <img :src="item.img" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" />
-            <div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition"></div>
-            <div class="absolute inset-0 flex items-center justify-center">
-              <div class="w-8 h-8 bg-white/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition">▶</div>
-            </div>
-          </div>
+        <p v-if="loading" class="text-gray-500">Loading your progress...</p>
+        <p v-else-if="loadError" role="alert" class="bg-red-50 text-red-700 p-4 rounded-2xl text-sm font-medium">
+          We couldn't load your progress. <button type="button" class="font-bold underline" @click="reload">Try again</button>
+        </p>
 
-          <div class="flex-1 pr-4">
-            <h3 class="text-lg font-bold group-hover:text-purple-600 transition">{{ item.title }}</h3>
-            <p class="text-sm text-gray-500 mb-3">{{ item.author }}</p>
-            
-            <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-              <div class="bg-purple-500 h-full rounded-full" :style="{ width: item.progress + '%' }"></div>
+        <template v-else>
+          <RouterLink v-for="c in openCourses" :key="c.id" :to="{ name: 'course', params: { id: c.id } }" class="block group bg-white p-6 rounded-3xl border border-gray-100 hover:shadow-xl hover:border-purple-100 transition duration-300">
+            <div class="flex items-center justify-between gap-4 mb-1">
+              <h3 class="text-lg font-bold group-hover:text-purple-600 transition">{{ c.title }}</h3>
+              <span v-if="c.passed" class="px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700">Passed</span>
             </div>
-            <p class="text-xs text-right mt-1 font-bold text-gray-400">{{ item.progress }}% Complete</p>
-          </div>
-        </div>
+            <p class="text-sm text-gray-500 mb-3">{{ c.description }}</p>
+            <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+              <div class="bg-purple-500 h-full rounded-full" :style="{ width: (c.done / c.modules.length) * 100 + '%' }"></div>
+            </div>
+            <p class="text-xs text-right mt-1 font-bold text-gray-500">{{ c.done }} of {{ c.modules.length }} lessons</p>
+          </RouterLink>
+        </template>
       </div>
 
       <div class="space-y-8">
         
-        <div>
-          <h2 class="text-xl font-bold mb-4">Recommended</h2>
-          <div class="flex flex-col gap-3">
-            <div v-for="rec in recommended" :key="rec.title" class="flex items-center justify-between p-4 rounded-2xl bg-gray-50 hover:bg-white hover:shadow-md transition border border-transparent hover:border-gray-100 cursor-pointer">
-              <span class="font-bold text-gray-700">{{ rec.title }}</span>
-              <span :class="rec.color" class="px-3 py-1 rounded-full text-xs font-black uppercase">{{ rec.date }}</span>
-            </div>
-          </div>
-        </div>
-
         <div 
-          @click="isPrayerModalOpen = true"
+          @click="openPrayer"
           class="bg-gradient-to-br from-yellow-400 to-orange-400 rounded-3xl p-8 text-white shadow-lg relative overflow-hidden group cursor-pointer hover:-translate-y-1 transition"
         >
           <div class="absolute top-0 right-0 w-32 h-32 bg-white/20 rounded-full -mr-10 -mt-10 blur-xl"></div>
@@ -158,23 +141,26 @@ const recommended = [
 
         <div v-if="submitStatus === 'success'" class="animate-fade-in">
           <h3 class="text-2xl font-black text-gray-900 mb-2">Request Received</h3>
-          <p class="text-gray-500 mb-6">We are standing in faith with you. A pastor will review this shortly.</p>
+          <p class="text-gray-500 mb-6">We are standing in faith with you. Our prayer team can now see your request.</p>
           <div class="text-green-500 font-bold text-lg">✓ Sent Successfully</div>
         </div>
 
         <div v-else class="w-full">
           <h3 class="text-2xl font-black text-gray-900 mb-2">How can we pray?</h3>
-          <p class="text-gray-500 mb-6 text-sm">Share your burden. You are not alone.</p>
+          <p class="text-gray-500 mb-6 text-sm">Share your burden. Only FaithNow admins can read this.</p>
+          <p v-if="submitStatus === 'error'" role="alert" class="bg-red-50 text-red-700 p-4 rounded-xl mb-4 text-sm font-medium">We couldn't send your request. Please check your connection and try again.</p>
 
           <textarea 
             v-model="prayerText"
+            aria-label="Your prayer request"
+            maxlength="2000"
             placeholder="Type your prayer request here..." 
             class="w-full h-32 bg-gray-50 border border-gray-200 rounded-2xl p-4 mb-6 focus:ring-2 focus:ring-orange-400 focus:bg-white transition outline-none resize-none"
           ></textarea>
 
           <button 
             @click="handlePrayerSubmit"
-            :disabled="submitStatus === 'sending' || !prayerText"
+            :disabled="submitStatus === 'sending' || !prayerText.trim()"
             class="w-full py-4 bg-orange-500 text-white font-bold rounded-xl shadow-lg shadow-orange-200 hover:bg-orange-600 active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             <span v-if="submitStatus === 'sending'">Sending...</span>

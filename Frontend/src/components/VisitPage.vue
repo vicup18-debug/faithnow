@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { useProgress } from '../composables/useProgress';
 
 const emit = defineEmits(['open-course']);
 
-// This would normally come from a database. 
-// For now, we simulate that the user has passed Basic 1 (score 85%) but not the rest.
-const userProgress = ref({
-  completedLevels: [1], // IDs of levels passed
-  currentLevel: 2,      // The level they are currently working on
-});
+const { isCourseUnlocked } = useProgress();
 
 const levels = [
   { 
@@ -53,12 +48,7 @@ const levels = [
   }
 ];
 
-const isLocked = (levelId: number) => {
-  // Level 1 is always open. 
-  // Others are open only if the PREVIOUS level is in the 'completedLevels' array.
-  if (levelId === 1) return false;
-  return !userProgress.value.completedLevels.includes(levelId - 1);
-};
+const isLocked = (levelId: number) => !isCourseUnlocked(levelId);
 
 const handleLevelClick = (levelId: number) => {
   if (isLocked(levelId)) {

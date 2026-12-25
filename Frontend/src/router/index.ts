@@ -25,9 +25,6 @@ const routes: RouteRecordRaw[] = [
     name: 'dashboard',
     component: () => import('../components/UserDashboard.vue'),
     meta: { requiresAuth: true },
-    props: () => ({
-      onPlayVideo: (url?: string) => ui.openPlayer(url),
-    }),
   },
   {
     path: '/sermons',
@@ -69,6 +66,12 @@ const routes: RouteRecordRaw[] = [
       onClose: () => router.push({ name: 'home' }),
     }),
   },
+  {
+    // Opened from the link in the password reset email.
+    path: '/reset-password',
+    name: 'reset-password',
+    component: () => import('../views/ResetPassword.vue'),
+  },
   { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
 ]
 
@@ -78,8 +81,9 @@ const router = createRouter({
   scrollBehavior: (_to, _from, savedPosition) => savedPosition ?? { top: 0 },
 })
 
-router.beforeEach((to, from) => {
-  const { isLoggedIn, isAdmin } = useAuth()
+router.beforeEach(async (to, from) => {
+  const { isLoggedIn, isAdmin, ready } = useAuth()
+  await ready
 
   const blocked =
     (to.meta.requiresAdmin && !isAdmin.value) ||

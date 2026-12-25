@@ -1,63 +1,62 @@
 import { computed, ref } from 'vue'
+import type { Session } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
 
 export type Role = 'user' | 'admin'
 export interface SessionUser {
+  id: string
   name: string
   role: Role
 }
 
-const STORAGE_KEY = 'faith-now:session'
+const user = ref<SessionUser | null>(null)
 
-function loadSession(): SessionUser | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    if (
-      parsed &&
-      typeof parsed.name === 'string' &&
-      (parsed.role === 'user' || parsed.role === 'admin')
-    ) {
-      return parsed as SessionUser
-    }
-  } catch {
-    // Corrupt or unavailable storage: treat as signed out.
+async function applySession(session: Session | null) {
+  if (!session) {
+    user.value = null
+    return
   }
-  return null
+  const { id, email } = session.user
+  if (user.value?.id === id) return
+
+  const { data } = await supabase.from('profiles').select('full_name, role').eq('id', id).maybeSingle()
+  user.value = {
+    id,
+    name: data?.full_name || email?.split('@')[0] || 'Member',
+    role: data?.role === 'admin' ? 'admin' : 'user',
+  }
 }
 
-const user = ref<SessionUser | null>(loadSession())
+/** Resolves once we know whether the visitor is signed in. */
+const ready = supabase.auth
+  .getSession()
+  .then(({ data }) => applySession(data.session))
+  .catch(() => applySession(null))
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  // Supabase calls made directly inside this callback can deadlock, so defer them.
+  setTimeout(() => void applySession(session), 0)
+})
 
 /**
- * IMPORTANT: this is client-side state only. It controls what the UI shows,
- * but anyone can edit it in their browser. Real protection for admin data
- * must be enforced by your backend. When you add one, call setSession()
- * with the user the server returns.
+ * What the UI shows depends on `user`, but real protection is in the database:
+ * see the row level security policies in supabase/migrations.
  */
 export function useAuth() {
   const isLoggedIn = computed(() => user.value !== null)
+  const isAdmin = computed(() => user.value?.role === 'admin')
 
-  // In `npm run dev` the admin screens stay open so you can keep building them.
-  // In production only a session with role "admin" gets in.
-  const isAdmin = computed(() => import.meta.env.DEV || user.value?.role === 'admin')
-
-  function setSession(next: SessionUser) {
-    user.value = next
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      // Storage blocked (private mode): the session lasts until the tab closes.
-    }
+  /** Load the signed-in user now instead of waiting for the auth event. */
+  async function refresh() {
+    const { data } = await supabase.auth.getSession()
+    await applySession(data.session)
   }
 
-  function clearSession() {
+  async function signOut() {
+    // "local" signs out this browser even if the network request fails.
+    await supabase.auth.signOut({ scope: 'local' })
     user.value = null
-    try {
-      localStorage.removeItem(STORAGE_KEY)
-    } catch {
-      // ignore
-    }
   }
 
-  return { user, isLoggedIn, isAdmin, setSession, clearSession }
+  return { user, isLoggedIn, isAdmin, ready, refresh, signOut }
 }

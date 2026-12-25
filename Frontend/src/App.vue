@@ -13,12 +13,13 @@ const {
   isAuthOpen,
   isVideoOpen,
   currentVideoUrl,
+  loginRedirect,
   openAuth,
   closeAuth,
   closePlayer,
   takeLoginRedirect,
 } = useUi()
-const { user, isLoggedIn, setSession, clearSession } = useAuth()
+const { user, isLoggedIn, isAdmin, refresh, signOut: endSession } = useAuth()
 
 const navLinks = [
   { label: 'Home', to: { name: 'home' } },
@@ -36,9 +37,8 @@ watch(() => route.fullPath, () => {
   menuOpen.value = false
 })
 
-function handleLoginSuccess() {
-  // Placeholder until there is a backend: replace with the user the server returns.
-  setSession({ name: 'Member', role: 'user' })
+async function handleLoginSuccess() {
+  await refresh()
   const target = takeLoginRedirect()
   closeAuth()
   router.push(target ?? { name: 'dashboard' })
@@ -49,8 +49,8 @@ function signIn() {
   openAuth()
 }
 
-function signOut() {
-  clearSession()
+async function signOut() {
+  await endSession()
   menuOpen.value = false
   if (route.meta.requiresAuth || route.meta.requiresAdmin) {
     router.push({ name: 'home' })
@@ -61,7 +61,7 @@ function signOut() {
 <template>
   <div class="w-full overflow-x-hidden relative">
     <VideoPlayer v-if="isVideoOpen" :url="currentVideoUrl" @close="closePlayer" />
-    <AuthModal v-if="isAuthOpen" @close="closeAuth" @login-success="handleLoginSuccess" />
+    <AuthModal v-if="isAuthOpen" :return-to="loginRedirect ?? undefined" @close="closeAuth" @login-success="handleLoginSuccess" />
 
     <nav v-if="showNav" class="relative z-50 bg-white" aria-label="Main">
       <div class="flex items-center justify-between px-6 py-6 max-w-7xl mx-auto w-full">
@@ -84,6 +84,7 @@ function signOut() {
 
         <div class="hidden md:flex items-center space-x-4">
           <template v-if="isLoggedIn">
+            <RouterLink v-if="isAdmin" :to="{ name: 'admin' }" class="text-sm font-medium hover:text-purple-600 transition">Admin</RouterLink>
             <RouterLink
               :to="{ name: 'dashboard' }"
               aria-label="Open your dashboard"
@@ -135,6 +136,7 @@ function signOut() {
         <div class="pt-3 mt-1 border-t border-gray-100">
           <template v-if="isLoggedIn">
             <RouterLink :to="{ name: 'dashboard' }" class="block py-3 font-medium">Dashboard</RouterLink>
+            <RouterLink v-if="isAdmin" :to="{ name: 'admin' }" class="block py-3 font-medium">Admin</RouterLink>
             <button type="button" class="block py-3 font-medium text-left w-full" @click="signOut">Sign out</button>
           </template>
           <button

@@ -19,7 +19,9 @@ src/
   App.vue            shell: nav, auth modal, video player, footer
   main.ts            app entry, installs the router
   router/            routes and sign-in / admin guards
-  composables/       useAuth (session) and useUi (modals, video)
+  composables/       useAuth (session), useProgress (lessons, exams) and useUi (modals, video)
+  data/              course and lesson content
+  lib/               Supabase client and generated database types
   views/             page-level compositions (HomeView)
   components/        sections, pages and modals
 ```
@@ -35,15 +37,29 @@ src/
 | `/events` | Events | public |
 | `/dashboard` | Member dashboard | signed in |
 | `/admin` | Admin dashboard | admin |
+| `/reset-password` | Choose a new password | from email link |
 
-## Auth status
+## Backend (Supabase)
 
-Sign-in is a front-end placeholder. `useAuth` keeps a session in `localStorage` and the router uses it to hide pages, but anyone can edit it in their browser, so it is **not security**. Until a backend exists:
+`.env` holds the project URL and publishable key. Both are meant to be public. **Never** commit a secret or `service_role` key.
 
-- In `npm run dev`, `/admin` is open so you can keep building it.
-- In production, `/admin` is closed to everyone because no login can produce an admin role yet.
+Access rules live in the database, in `supabase/migrations`:
 
-Once there is an API, call `setSession()` with the user the server returns and enforce permissions on the server.
+| Data | Members | Admins |
+| --- | --- | --- |
+| Profiles, lesson progress, exam results | own only | read all |
+| Prayer requests | send only | read, mark as prayed for |
+| Exam questions | without the answers | full access |
+
+Exams are marked in the database, and each level needs a 70% pass in the one before it. An exam shows "not ready yet" until its questions are added to `exam_questions` (`correct_index` counts from 0).
+
+Course and lesson text lives in `src/data/courses.ts`.
+
+### Setup in the Supabase dashboard
+
+1. **Authentication > URL Configuration**: set the Site URL to the live address and add `<address>/**` to Redirect URLs. Add `http://localhost:5173/**` for local work.
+2. **Custom SMTP**: the built-in email service only delivers to members of the Supabase team, so public sign-up needs your own email provider.
+3. **Google sign-in**: enable the Google provider. The button then appears by itself.
 
 ## Deploying to Vercel
 
