@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { toEmbedUrl } from '../utils/video'
 
 const DEFAULT_VIDEO_URL = 'https://www.youtube.com/embed/b44NjrilgQ8'
 
@@ -28,7 +29,7 @@ export function useUi() {
   }
 
   function openPlayer(url?: string) {
-    currentVideoUrl.value = url || DEFAULT_VIDEO_URL
+    currentVideoUrl.value = toEmbedUrl(url || DEFAULT_VIDEO_URL)
     isVideoOpen.value = true
   }
 

@@ -33,6 +33,9 @@ const routes: RouteRecordRaw[] = [
     path: '/sermons',
     name: 'sermons',
     component: () => import('../components/SermonsPage.vue'),
+    props: () => ({
+      onPlayVideo: (url: string) => ui.openPlayer(url),
+    }),
   },
   {
     path: '/academy',

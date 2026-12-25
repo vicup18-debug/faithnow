@@ -118,6 +118,12 @@ const coursesData: Record<number, any> = {
 
 const course = computed(() => coursesData[props.courseId] || coursesData[1]);
 
+// A lesson can be played once it is unlocked and has a video link.
+const canPlay = (mod: any) => mod.status !== 'locked' && !!mod.videoUrl;
+const playLesson = (mod: any) => {
+  if (canPlay(mod)) emit('play-lesson', mod.videoUrl);
+};
+
 // --- EXAM HANDLERS ---
 const handleStartExam = () => {
   examMode.value = true;
@@ -187,7 +193,7 @@ const handleExamFail = (score: number) => {
            class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:shadow-lg hover:border-gray-300 group"
            :class="mod.status === 'locked' ? 'opacity-60 grayscale' : ''"
       >
-        <div class="flex items-center gap-4 cursor-pointer flex-1" @click="mod.status !== 'locked' ? $emit('play-lesson', mod.videoUrl) : null">
+        <div class="flex items-center gap-4 flex-1" :class="canPlay(mod) ? 'cursor-pointer' : ''" @click="playLesson(mod)">
           <div v-if="mod.status === 'completed'" class="w-12 h-12 rounded-2xl bg-green-100 text-green-600 flex items-center justify-center text-xl shrink-0 shadow-sm">✓</div>
           <div v-else-if="mod.status === 'current'" class="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center text-xl shrink-0 shadow-sm animate-pulse">▶</div>
           <div v-else class="w-12 h-12 rounded-2xl bg-gray-50 text-gray-300 flex items-center justify-center text-xl shrink-0 border border-gray-100">🔒</div>
@@ -200,9 +206,10 @@ const handleExamFail = (score: number) => {
         </div>
 
         <div v-if="mod.status !== 'locked'" class="flex items-center gap-3 w-full md:w-auto mt-2 md:mt-0">
-           <button @click="$emit('play-lesson', mod.videoUrl)" class="flex-1 md:flex-none px-6 py-2 bg-black text-white rounded-xl font-bold text-sm shadow-md hover:bg-gray-800 transition transform active:scale-95">
+           <button v-if="canPlay(mod)" @click="playLesson(mod)" class="flex-1 md:flex-none px-6 py-2 bg-black text-white rounded-xl font-bold text-sm shadow-md hover:bg-gray-800 transition transform active:scale-95">
              Watch
            </button>
+           <span v-else class="px-4 py-2 bg-gray-100 text-gray-500 rounded-xl font-bold text-sm">Video coming soon</span>
         </div>
       </div>
 

@@ -72,8 +72,9 @@ const events = [
             </div>
           </div>
 
-          <button class="w-full md:w-auto px-8 py-4 bg-black text-white font-bold rounded-2xl hover:bg-purple-600 transition transform group-hover:-translate-y-1 shadow-lg group-hover:shadow-purple-200">
-            Register
+          <!-- Enable once there is a backend to store registrations. -->
+          <button type="button" disabled class="w-full md:w-auto px-8 py-4 bg-gray-200 text-gray-500 font-bold rounded-2xl cursor-not-allowed">
+            Registration not open
           </button>
 
         </div>
