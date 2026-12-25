@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useAuth } from '../composables/useAuth';
+
+const { isAdmin } = useAuth();
 
 const isMobileMenuOpen = ref(false);
 
@@ -29,7 +32,7 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
       </div>
 
       <div class="hidden md:flex items-center space-x-4">
-        <button @click="$emit('nav-admin')" class="w-8 h-8 rounded-full bg-black text-white font-bold text-xs flex items-center justify-center hover:bg-purple-600 transition shadow-lg" title="Admin Panel">
+        <button v-if="isAdmin" @click="$emit('nav-admin')" class="w-8 h-8 rounded-full bg-black text-white font-bold text-xs flex items-center justify-center hover:bg-purple-600 transition shadow-lg" title="Admin Panel">
           A
         </button>
         
@@ -48,7 +51,7 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
         <div class="relative w-3/4 max-w-sm h-full bg-white shadow-2xl p-8 flex flex-col justify-between">
           <div class="flex justify-end"><button @click="isMobileMenuOpen = false" class="text-3xl text-gray-400 hover:text-black">&times;</button></div>
           <div class="flex flex-col space-y-8 mt-10">
-            <button @click="navigateAndClose('nav-admin')" class="text-left text-2xl font-black tracking-tight text-red-600 hover:text-red-800 transition">Admin Panel</button>
+            <button v-if="isAdmin" @click="navigateAndClose('nav-admin')" class="text-left text-2xl font-black tracking-tight text-red-600 hover:text-red-800 transition">Admin Panel</button>
             <button @click="navigateAndClose('nav-sermons')" class="text-left text-2xl font-black tracking-tight hover:text-purple-600 transition">Library</button>
             <button class="text-left text-2xl font-black tracking-tight hover:text-purple-600 transition">About</button>
             <button @click="navigateAndClose('nav-visit')" class="text-left text-2xl font-black tracking-tight hover:text-purple-600 transition">Academy</button>
@@ -141,9 +144,6 @@ const navigateAndClose = (event: 'nav-sermons' | 'nav-visit' | 'nav-events' | 'o
     <div class="bg-black text-white py-12 px-6 text-center">
       <h2 class="text-2xl font-black mb-4">Ready to go deeper?</h2>
       <button @click="$emit('open-login')" class="bg-white text-black px-8 py-3 rounded-full font-bold hover:bg-gray-200 transition">Create Free Account</button>
-      <div class="mt-8 text-gray-600 text-xs">
-        &copy; 2025 FaithNow Global. All rights reserved.
-      </div>
     </div>
 
   </div>
